@@ -1,0 +1,566 @@
+import { useState, useEffect, useRef } from "react";
+
+const listings = [
+  {
+    id: 1, title: "Clifton Beachfront Villa", location: "Clifton, Cape Town",
+    price: 4200, currency: "ZAR", rating: 4.97, reviews: 214, beds: 4, baths: 3, guests: 8,
+    source: "Airbnb", tags: ["Ocean View", "Pool", "Featured"],
+    image: "https://images.unsplash.com/photo-1613977257365-aaae5a9817ff?w=800&q=80",
+    description: "Breathtaking villa on the Atlantic Seaboard with private pool and panoramic ocean views.",
+    amenities: ["Pool", "Wifi", "Kitchen", "Parking", "Braai", "Beach Access"],
+    lat: -33.94, lng: 18.37, host: "Zanele M.", saved: false
+  },
+  {
+    id: 2, title: "Karoo Stargazing Farm", location: "Matjiesfontein, Karoo",
+    price: 1850, currency: "ZAR", rating: 4.91, reviews: 89, beds: 3, baths: 2, guests: 6,
+    source: "Booking.com", tags: ["Stargazing", "Off-Grid", "Farm"],
+    image: "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&q=80",
+    description: "Remote farm stay under the darkest skies in the Southern Hemisphere. Pure Karoo magic.",
+    amenities: ["Wifi", "Kitchen", "Braai", "Fireplace", "Telescope", "Solar Power"],
+    lat: -33.24, lng: 20.58, host: "Danie V.", saved: false
+  },
+  {
+    id: 3, title: "Bushveld Safari Lodge", location: "Hoedspruit, Limpopo",
+    price: 3600, currency: "ZAR", rating: 4.98, reviews: 176, beds: 2, baths: 2, guests: 4,
+    source: "VRBO", tags: ["Big 5", "Game Drive", "Luxury"],
+    image: "https://images.unsplash.com/photo-1549366021-9f761d450615?w=800&q=80",
+    description: "Private lodge on the edge of Kruger. Elephant and lion sightings from your deck.",
+    amenities: ["Game Drives", "Pool", "Kitchen", "Braai", "Ranger", "Wifi"],
+    lat: -24.35, lng: 30.93, host: "Sipho N.", saved: false
+  },
+  {
+    id: 4, title: "Hermanus Cliff Cottage", location: "Hermanus, Western Cape",
+    price: 2200, currency: "ZAR", rating: 4.88, reviews: 312, beds: 2, baths: 1, guests: 4,
+    source: "Airbnb", tags: ["Whale Watching", "Sea Views", "Cosy"],
+    image: "https://images.unsplash.com/photo-1499793983690-e29da59ef1c2?w=800&q=80",
+    description: "Charming seaside cottage with the world's best shore-based whale watching at your doorstep.",
+    amenities: ["Sea Views", "Wifi", "Kitchen", "Fireplace", "Braai", "Parking"],
+    lat: -34.41, lng: 19.23, host: "Mia S.", saved: false
+  },
+  {
+    id: 5, title: "Winelands Manor Estate", location: "Franschhoek, Western Cape",
+    price: 5800, currency: "ZAR", rating: 4.95, reviews: 143, beds: 6, baths: 5, guests: 12,
+    source: "Booking.com", tags: ["Wine Estate", "Mountain Views", "Luxury"],
+    image: "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&q=80",
+    description: "18th-century Cape Dutch manor surrounded by vineyards in the valley of Huguenots.",
+    amenities: ["Wine Cellar", "Pool", "Tennis Court", "Kitchen", "Garden", "Wifi"],
+    lat: -33.91, lng: 19.12, host: "Pierre D.", saved: false
+  },
+  {
+    id: 6, title: "Drakensberg Mountain Chalet", location: "Champagne Valley, KZN",
+    price: 1600, currency: "ZAR", rating: 4.82, reviews: 97, beds: 3, baths: 2, guests: 6,
+    source: "VRBO", tags: ["Hiking", "Waterfalls", "Mountain"],
+    image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=800&q=80",
+    description: "Snug mountain chalet with Amphitheatre views. Gateway to UNESCO World Heritage hiking trails.",
+    amenities: ["Fireplace", "Kitchen", "Hiking Trails", "Braai", "Wifi", "Parking"],
+    lat: -28.95, lng: 29.37, host: "Thabo K.", saved: false
+  },
+];
+
+const sourceColors = { "Airbnb": "#FF5A5F", "Booking.com": "#003580", "VRBO": "#195DC3" };
+const sourceBadgeStyle = (src) => ({ background: sourceColors[src] || "#555", color: "#fff", fontSize: 10, padding: "2px 7px", borderRadius: 20, fontWeight: 700, letterSpacing: 0.5 });
+
+const formatZAR = (n) => `R ${n.toLocaleString("en-ZA")}`;
+
+export default function SaStayz() {
+  const [view, setView] = useState("home"); // home, listings, detail, checkout, success
+  const [selected, setSelected] = useState(null);
+  const [saved, setSaved] = useState({});
+  const [filter, setFilter] = useState("All");
+  const [searchQ, setSearchQ] = useState("");
+  const [nights, setNights] = useState(3);
+  const [guests, setGuests] = useState(2);
+  const [step, setStep] = useState(1); // checkout steps
+  const [payMethod, setPayMethod] = useState("card");
+  const [cardNum, setCardNum] = useState("");
+  const [cardName, setCardName] = useState("");
+  const [cardExp, setCardExp] = useState("");
+  const [cardCvv, setCardCvv] = useState("");
+  const [processing, setProcessing] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const heroRef = useRef(null);
+
+  const filters = ["All", "Beach", "Safari", "Mountain", "Wine", "Farm", "City"];
+  const platformFilters = ["All Platforms", "Airbnb", "Booking.com", "VRBO"];
+  const [platFilter, setPlatFilter] = useState("All Platforms");
+
+  const filtered = listings.filter(l => {
+    const matchSearch = !searchQ || l.title.toLowerCase().includes(searchQ.toLowerCase()) || l.location.toLowerCase().includes(searchQ.toLowerCase());
+    const matchPlat = platFilter === "All Platforms" || l.source === platFilter;
+    return matchSearch && matchPlat;
+  });
+
+  const serviceFee = selected ? Math.round(selected.price * nights * 0.12) : 0;
+  const total = selected ? selected.price * nights + serviceFee : 0;
+
+  const handleBook = () => { setStep(1); setView("checkout"); };
+  const handlePay = () => {
+    setProcessing(true);
+    setTimeout(() => { setProcessing(false); setView("success"); }, 2200);
+  };
+
+  const toggleSave = (id) => setSaved(s => ({ ...s, [id]: !s[id] }));
+
+  // Hero parallax
+  useEffect(() => {
+    const onScroll = () => {
+      if (heroRef.current) heroRef.current.style.backgroundPositionY = `${window.scrollY * 0.4}px`;
+    };
+    window.addEventListener("scroll", onScroll);
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  return (
+    <div style={{ fontFamily: "'Georgia', 'Times New Roman', serif", background: "#faf8f4", minHeight: "100vh", color: "#1a1a1a" }}>
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,700;0,900;1,400&family=DM+Sans:wght@300;400;500&display=swap');
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'DM Sans', sans-serif; }
+        .playfair { font-family: 'Playfair Display', serif; }
+        .btn-primary { background: #c8a96e; color: #1a1a1a; border: none; border-radius: 4px; padding: 14px 28px; font-weight: 600; cursor: pointer; font-size: 15px; letter-spacing: 0.5px; transition: all 0.2s; font-family: 'DM Sans', sans-serif; }
+        .btn-primary:hover { background: #b8955a; transform: translateY(-1px); box-shadow: 0 4px 20px rgba(200,169,110,0.4); }
+        .btn-outline { background: transparent; color: #1a1a1a; border: 1.5px solid #1a1a1a; border-radius: 4px; padding: 12px 24px; font-weight: 500; cursor: pointer; font-size: 14px; transition: all 0.2s; font-family: 'DM Sans', sans-serif; }
+        .btn-outline:hover { background: #1a1a1a; color: #fff; }
+        .card { background: #fff; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,0.08); transition: transform 0.2s, box-shadow 0.2s; cursor: pointer; }
+        .card:hover { transform: translateY(-4px); box-shadow: 0 8px 30px rgba(0,0,0,0.13); }
+        .input { width: 100%; padding: 12px 14px; border: 1.5px solid #ddd; border-radius: 6px; font-size: 15px; font-family: 'DM Sans', sans-serif; background: #faf8f4; transition: border 0.2s; }
+        .input:focus { outline: none; border-color: #c8a96e; }
+        .tag { display: inline-block; background: #f0ece3; color: #5a4a2a; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; letter-spacing: 0.5px; margin-right: 5px; }
+        .chip { padding: 7px 16px; border-radius: 30px; border: 1.5px solid #ddd; background: #fff; font-size: 13px; cursor: pointer; transition: all 0.15s; font-family: 'DM Sans', sans-serif; white-space: nowrap; }
+        .chip.active { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+        .chip:hover:not(.active) { border-color: #c8a96e; color: #c8a96e; }
+        .amenity { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #555; padding: 4px 0; }
+        .step-dot { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+        .divider { border: none; border-top: 1px solid #e8e3d8; margin: 20px 0; }
+        .save-btn { position: absolute; top: 12px; right: 12px; background: rgba(255,255,255,0.9); border: none; border-radius: 50%; width: 34px; height: 34px; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: transform 0.2s; }
+        .save-btn:hover { transform: scale(1.2); }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .fade-up { animation: fadeUp 0.5s ease forwards; }
+        .spinner { width: 24px; height: 24px; border: 3px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; }
+        .nav-link { font-size: 14px; color: #444; text-decoration: none; cursor: pointer; padding: 6px 12px; border-radius: 4px; transition: color 0.2s; font-family: 'DM Sans', sans-serif; }
+        .nav-link:hover { color: #c8a96e; }
+        ::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: #faf8f4; } ::-webkit-scrollbar-thumb { background: #c8a96e; border-radius: 10px; }
+      `}</style>
+
+      {/* NAV */}
+      <nav style={{ position: "sticky", top: 0, zIndex: 100, background: "rgba(250,248,244,0.97)", backdropFilter: "blur(10px)", borderBottom: "1px solid #e8e3d8", padding: "0 32px", display: "flex", alignItems: "center", justifyContent: "space-between", height: 64 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} onClick={() => setView("home")}>
+          <div style={{ width: 32, height: 32, background: "#1a1a1a", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <span style={{ color: "#c8a96e", fontSize: 18, fontFamily: "'Playfair Display', serif", fontWeight: 900 }}>S</span>
+          </div>
+          <span className="playfair" style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.5px" }}>SaStayz</span>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <span className="nav-link" onClick={() => setView("home")}>Home</span>
+          <span className="nav-link" onClick={() => setView("listings")}>Listings</span>
+          <span className="nav-link">Experiences</span>
+          <span className="nav-link">About</span>
+          <button className="btn-primary" style={{ padding: "8px 18px", fontSize: 13 }}>List Your Home</button>
+        </div>
+      </nav>
+
+      {/* HOME VIEW */}
+      {view === "home" && (
+        <div>
+          {/* Hero */}
+          <div ref={heroRef} style={{
+            minHeight: "92vh", backgroundImage: "url(https://images.unsplash.com/photo-1580060839134-75a5edca2e99?w=1600&q=80)",
+            backgroundSize: "cover", backgroundPosition: "center", position: "relative", display: "flex", alignItems: "center", justifyContent: "center"
+          }}>
+            <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0.55) 100%)" }} />
+            <div style={{ position: "relative", textAlign: "center", color: "#fff", padding: "0 24px", maxWidth: 750 }} className="fade-up">
+              <p style={{ fontFamily: "'DM Sans'", fontSize: 13, letterSpacing: 4, textTransform: "uppercase", opacity: 0.8, marginBottom: 16 }}>South Africa's Premier Holiday Platform</p>
+              <h1 className="playfair" style={{ fontSize: "clamp(40px, 7vw, 80px)", fontWeight: 900, lineHeight: 1.05, marginBottom: 24, textShadow: "0 2px 20px rgba(0,0,0,0.3)" }}>
+                Find Your Perfect<br /><em>South African Escape</em>
+              </h1>
+              <p style={{ fontSize: 17, opacity: 0.9, lineHeight: 1.7, marginBottom: 40, fontFamily: "'DM Sans'" }}>
+                Every holiday home across Airbnb, Booking.com & VRBO — in one place. Compare, save, and book with total confidence.
+              </p>
+              {/* Search Bar */}
+              <div style={{ background: "#fff", borderRadius: 8, padding: "16px 20px", display: "flex", gap: 12, alignItems: "center", boxShadow: "0 8px 40px rgba(0,0,0,0.2)", flexWrap: "wrap" }}>
+                <input className="input" placeholder="🔍  Search by location, property..." style={{ flex: 2, minWidth: 200, background: "#faf8f4" }} value={searchQ} onChange={e => setSearchQ(e.target.value)} />
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 120 }}>
+                  <span style={{ fontSize: 13, color: "#888", whiteSpace: "nowrap" }}>Nights</span>
+                  <input className="input" type="number" min={1} max={30} value={nights} onChange={e => setNights(+e.target.value)} style={{ width: 70 }} />
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 120 }}>
+                  <span style={{ fontSize: 13, color: "#888", whiteSpace: "nowrap" }}>Guests</span>
+                  <input className="input" type="number" min={1} max={20} value={guests} onChange={e => setGuests(+e.target.value)} style={{ width: 70 }} />
+                </div>
+                <button className="btn-primary" style={{ whiteSpace: "nowrap" }} onClick={() => setView("listings")}>Search</button>
+              </div>
+            </div>
+          </div>
+
+          {/* Platform Aggregation Banner */}
+          <div style={{ background: "#1a1a1a", color: "#fff", padding: "20px 40px", display: "flex", alignItems: "center", justifyContent: "center", gap: 40, flexWrap: "wrap" }}>
+            <p style={{ fontSize: 13, opacity: 0.6, letterSpacing: 2, textTransform: "uppercase", fontFamily: "'DM Sans'" }}>Aggregating live prices from</p>
+            {["Airbnb", "Booking.com", "VRBO", "+ 12 more"].map(p => (
+              <span key={p} style={{ fontWeight: 700, fontSize: 15, color: "#c8a96e", letterSpacing: 0.5 }}>{p}</span>
+            ))}
+          </div>
+
+          {/* Categories */}
+          <div style={{ padding: "64px 40px 40px", maxWidth: 1200, margin: "0 auto" }}>
+            <h2 className="playfair" style={{ fontSize: 36, fontWeight: 700, marginBottom: 8 }}>Explore by Experience</h2>
+            <p style={{ color: "#888", marginBottom: 36, fontFamily: "'DM Sans'", fontSize: 15 }}>From Cape to Kruger, find your story</p>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))", gap: 16 }}>
+              {[
+                { label: "Beach Escapes", emoji: "🏖️", img: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=400&q=80" },
+                { label: "Safari Lodges", emoji: "🦁", img: "https://images.unsplash.com/photo-1516426122078-c23e76319801?w=400&q=80" },
+                { label: "Wine Country", emoji: "🍷", img: "https://images.unsplash.com/photo-1506377247377-2a5b3b417ebb?w=400&q=80" },
+                { label: "Mountain Retreats", emoji: "⛰️", img: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=400&q=80" },
+                { label: "Farm Stays", emoji: "🌾", img: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=400&q=80" },
+                { label: "City Lofts", emoji: "🏙️", img: "https://images.unsplash.com/photo-1449824913935-59a10b8d2000?w=400&q=80" },
+              ].map(c => (
+                <div key={c.label} className="card" onClick={() => setView("listings")} style={{ position: "relative", height: 170 }}>
+                  <img src={c.img} alt={c.label} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to top, rgba(0,0,0,0.65) 0%, transparent 60%)" }} />
+                  <div style={{ position: "absolute", bottom: 14, left: 14, color: "#fff" }}>
+                    <div style={{ fontSize: 20, marginBottom: 2 }}>{c.emoji}</div>
+                    <div style={{ fontWeight: 700, fontSize: 13, letterSpacing: 0.3 }}>{c.label}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Featured Listings */}
+          <div style={{ padding: "20px 40px 64px", maxWidth: 1200, margin: "0 auto" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 32 }}>
+              <div>
+                <h2 className="playfair" style={{ fontSize: 36, fontWeight: 700, marginBottom: 6 }}>Featured Properties</h2>
+                <p style={{ color: "#888", fontFamily: "'DM Sans'", fontSize: 15 }}>Handpicked gems from across South Africa</p>
+              </div>
+              <button className="btn-outline" onClick={() => setView("listings")}>View All →</button>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 24 }}>
+              {listings.slice(0, 3).map(l => <ListingCard key={l.id} l={l} saved={saved[l.id]} onSave={() => toggleSave(l.id)} onClick={() => { setSelected(l); setView("detail"); }} />)}
+            </div>
+          </div>
+
+          {/* How It Works */}
+          <div style={{ background: "#1a1a1a", color: "#fff", padding: "72px 40px" }}>
+            <div style={{ maxWidth: 900, margin: "0 auto", textAlign: "center" }}>
+              <h2 className="playfair" style={{ fontSize: 40, fontWeight: 700, marginBottom: 12 }}>How SaStayz Works</h2>
+              <p style={{ color: "#aaa", marginBottom: 56, fontSize: 16, fontFamily: "'DM Sans'" }}>We do the searching. You do the relaxing.</p>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 40 }}>
+                {[
+                  { step: "01", title: "We Aggregate", desc: "SaStayz pulls listings from Airbnb, Booking.com, VRBO & 12 other platforms in real-time." },
+                  { step: "02", title: "You Compare", desc: "See side-by-side prices, reviews, and availability — no more tab-switching." },
+                  { step: "03", title: "Book with Confidence", desc: "Pay securely through us or get redirected to the source. Price-match guaranteed." },
+                ].map(item => (
+                  <div key={item.step} style={{ textAlign: "center" }}>
+                    <div className="playfair" style={{ fontSize: 52, fontWeight: 900, color: "#c8a96e", opacity: 0.4, lineHeight: 1, marginBottom: 12 }}>{item.step}</div>
+                    <h3 style={{ fontSize: 20, fontWeight: 700, marginBottom: 10, fontFamily: "'DM Sans'" }}>{item.title}</h3>
+                    <p style={{ color: "#aaa", fontSize: 14, lineHeight: 1.7, fontFamily: "'DM Sans'" }}>{item.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Monetization Info for Owner */}
+          <div style={{ background: "#f0ece3", padding: "64px 40px" }}>
+            <div style={{ maxWidth: 900, margin: "0 auto" }}>
+              <h2 className="playfair" style={{ fontSize: 36, fontWeight: 700, marginBottom: 8, textAlign: "center" }}>💰 Platform Revenue Model</h2>
+              <p style={{ color: "#888", textAlign: "center", marginBottom: 40, fontFamily: "'DM Sans'", fontSize: 15 }}>How SaStayz makes money</p>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 20 }}>
+                {[
+                  { icon: "🔗", title: "Affiliate Commissions", desc: "Earn 4–8% on every booking redirected to partner platforms (Airbnb, Booking.com, etc.)." },
+                  { icon: "💳", title: "Service Fees (12%)", desc: "Charge guests a 12% service fee on direct bookings processed through SaStayz." },
+                  { icon: "⭐", title: "Premium Listings", desc: "Charge hosts R499–R1,499/month to feature their property at the top of results." },
+                  { icon: "🏠", title: "Property Management", desc: "Offer full-service management (R2,000–5,000/month) for unlisted South African properties." },
+                  { icon: "📊", title: "Data Insights", desc: "Sell anonymized market analytics to developers, investors, and tourism boards." },
+                  { icon: "🎯", title: "Sponsored Placements", desc: "Charge tourism businesses (tours, car rentals) to advertise alongside listings." },
+                ].map(m => (
+                  <div key={m.title} style={{ background: "#fff", borderRadius: 8, padding: "20px 22px", boxShadow: "0 2px 12px rgba(0,0,0,0.06)" }}>
+                    <div style={{ fontSize: 28, marginBottom: 10 }}>{m.icon}</div>
+                    <h4 style={{ fontWeight: 700, fontSize: 15, marginBottom: 6, fontFamily: "'DM Sans'" }}>{m.title}</h4>
+                    <p style={{ fontSize: 13, color: "#777", lineHeight: 1.6, fontFamily: "'DM Sans'" }}>{m.desc}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Footer */}
+          <footer style={{ background: "#0f0f0f", color: "#aaa", padding: "40px", textAlign: "center" }}>
+            <div className="playfair" style={{ fontSize: 22, color: "#c8a96e", marginBottom: 8 }}>SaStayz</div>
+            <p style={{ fontSize: 13, fontFamily: "'DM Sans'" }}>© 2026 SaStayz (Pty) Ltd · Registered in South Africa · POPIA Compliant</p>
+            <p style={{ fontSize: 12, marginTop: 8, opacity: 0.5, fontFamily: "'DM Sans'" }}>Payments secured by PayFast · Peach Payments · Ozow</p>
+          </footer>
+        </div>
+      )}
+
+      {/* LISTINGS VIEW */}
+      {view === "listings" && (
+        <div style={{ maxWidth: 1200, margin: "0 auto", padding: "32px 32px 64px" }}>
+          <div style={{ display: "flex", gap: 16, alignItems: "center", marginBottom: 24, flexWrap: "wrap" }}>
+            <input className="input" placeholder="🔍  Search locations, properties..." value={searchQ} onChange={e => setSearchQ(e.target.value)} style={{ flex: 1, minWidth: 200 }} />
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {platformFilters.map(p => (
+                <span key={p} className={`chip ${platFilter === p ? "active" : ""}`} onClick={() => setPlatFilter(p)}>{p}</span>
+              ))}
+            </div>
+          </div>
+          <div style={{ marginBottom: 28, display: "flex", gap: 20, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}>
+            <p style={{ fontFamily: "'DM Sans'", color: "#888", fontSize: 14 }}>{filtered.length} properties found across all platforms</p>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <span style={{ fontSize: 13, color: "#888", fontFamily: "'DM Sans'" }}>Sort:</span>
+              <select className="input" style={{ width: "auto", padding: "8px 12px" }}>
+                <option>Price: Low to High</option>
+                <option>Price: High to Low</option>
+                <option>Top Rated</option>
+                <option>Most Reviewed</option>
+              </select>
+            </div>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: 28 }}>
+            {filtered.map((l, i) => (
+              <div key={l.id} className="fade-up" style={{ animationDelay: `${i * 60}ms` }}>
+                <ListingCard l={l} saved={saved[l.id]} onSave={() => toggleSave(l.id)} onClick={() => { setSelected(l); setView("detail"); }} />
+              </div>
+            ))}
+          </div>
+          {filtered.length === 0 && (
+            <div style={{ textAlign: "center", padding: "80px 0", color: "#aaa" }}>
+              <div style={{ fontSize: 48, marginBottom: 16 }}>🔍</div>
+              <p className="playfair" style={{ fontSize: 24, marginBottom: 8 }}>No results found</p>
+              <p style={{ fontFamily: "'DM Sans'", fontSize: 15 }}>Try a different search or filter</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* DETAIL VIEW */}
+      {view === "detail" && selected && (
+        <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 32px 64px" }}>
+          <button onClick={() => setView("listings")} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 14, color: "#888", marginBottom: 24, fontFamily: "'DM Sans'", display: "flex", alignItems: "center", gap: 6 }}>← Back to listings</button>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 380px", gap: 40, alignItems: "start" }}>
+            <div>
+              <img src={selected.image} alt={selected.title} style={{ width: "100%", height: 420, objectFit: "cover", borderRadius: 10, marginBottom: 24 }} />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 12 }}>
+                <div>
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                    {selected.tags.map(t => <span key={t} className="tag">{t}</span>)}
+                    <span style={sourceBadgeStyle(selected.source)}>{selected.source}</span>
+                  </div>
+                  <h1 className="playfair" style={{ fontSize: 30, fontWeight: 700, marginBottom: 4 }}>{selected.title}</h1>
+                  <p style={{ color: "#888", fontFamily: "'DM Sans'", fontSize: 15 }}>📍 {selected.location}</p>
+                </div>
+                <div style={{ textAlign: "right" }}>
+                  <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: "#888" }}>from</p>
+                  <p className="playfair" style={{ fontSize: 30, fontWeight: 700 }}>{formatZAR(selected.price)}</p>
+                  <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: "#888" }}>per night</p>
+                </div>
+              </div>
+              <hr className="divider" />
+              <div style={{ display: "flex", gap: 28, fontFamily: "'DM Sans'", fontSize: 14, color: "#555", marginBottom: 20 }}>
+                <span>🛏️ {selected.beds} bedrooms</span>
+                <span>🚿 {selected.baths} bathrooms</span>
+                <span>👥 Up to {selected.guests} guests</span>
+                <span>⭐ {selected.rating} ({selected.reviews} reviews)</span>
+              </div>
+              <p style={{ fontFamily: "'DM Sans'", fontSize: 15, lineHeight: 1.8, color: "#444", marginBottom: 28 }}>{selected.description}</p>
+              <h3 style={{ fontWeight: 700, marginBottom: 14, fontSize: 16, fontFamily: "'DM Sans'" }}>Amenities</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+                {selected.amenities.map(a => (
+                  <div key={a} className="amenity">✓ <span>{a}</span></div>
+                ))}
+              </div>
+              <hr className="divider" />
+              <div style={{ background: "#f0ece3", borderRadius: 8, padding: "16px 20px", display: "flex", alignItems: "center", gap: 14 }}>
+                <div style={{ width: 44, height: 44, borderRadius: "50%", background: "#c8a96e", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, color: "#fff", fontSize: 18 }}>{selected.host[0]}</div>
+                <div style={{ fontFamily: "'DM Sans'" }}>
+                  <p style={{ fontWeight: 600, fontSize: 15 }}>Hosted by {selected.host}</p>
+                  <p style={{ fontSize: 13, color: "#888" }}>Verified host · Responds within 1 hour</p>
+                </div>
+              </div>
+            </div>
+            {/* Booking Panel */}
+            <div style={{ background: "#fff", borderRadius: 10, padding: 28, boxShadow: "0 4px 30px rgba(0,0,0,0.1)", position: "sticky", top: 80 }}>
+              <p className="playfair" style={{ fontSize: 24, fontWeight: 700, marginBottom: 4 }}>{formatZAR(selected.price)} <span style={{ fontSize: 14, fontWeight: 400, color: "#888", fontFamily: "'DM Sans'" }}>/ night</span></p>
+              <div style={{ display: "flex", gap: 8, marginBottom: 6, alignItems: "center" }}>
+                <span style={{ fontSize: 13, color: "#888", fontFamily: "'DM Sans'" }}>⭐ {selected.rating}</span>
+                <span style={{ fontSize: 13, color: "#888", fontFamily: "'DM Sans'" }}>· {selected.reviews} reviews</span>
+              </div>
+              <hr className="divider" />
+              <div style={{ display: "flex", gap: 12, marginBottom: 14 }}>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>Nights</label>
+                  <input className="input" type="number" min={1} max={30} value={nights} onChange={e => setNights(+e.target.value)} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>Guests</label>
+                  <input className="input" type="number" min={1} max={selected.guests} value={guests} onChange={e => setGuests(+e.target.value)} />
+                </div>
+              </div>
+              <div style={{ fontFamily: "'DM Sans'", fontSize: 14, marginBottom: 16 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                  <span style={{ color: "#666" }}>{formatZAR(selected.price)} × {nights} nights</span>
+                  <span>{formatZAR(selected.price * nights)}</span>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
+                  <span style={{ color: "#666" }}>Service fee (12%)</span>
+                  <span>{formatZAR(serviceFee)}</span>
+                </div>
+                <hr className="divider" style={{ margin: "10px 0" }} />
+                <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 16 }}>
+                  <span>Total (ZAR)</span>
+                  <span>{formatZAR(total)}</span>
+                </div>
+              </div>
+              <button className="btn-primary" style={{ width: "100%", marginBottom: 10 }} onClick={handleBook}>Reserve Now</button>
+              <button className="btn-outline" style={{ width: "100%", fontSize: 13 }} onClick={() => window.open("#", "_blank")}>View on {selected.source} →</button>
+              <p style={{ textAlign: "center", fontSize: 12, color: "#aaa", marginTop: 12, fontFamily: "'DM Sans'" }}>Secured by PayFast · No hidden fees</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CHECKOUT VIEW */}
+      {view === "checkout" && selected && (
+        <div style={{ maxWidth: 700, margin: "0 auto", padding: "40px 32px 80px" }}>
+          <button onClick={() => setView("detail")} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 14, color: "#888", marginBottom: 28, fontFamily: "'DM Sans'", display: "flex", alignItems: "center", gap: 6 }}>← Back</button>
+          <h1 className="playfair" style={{ fontSize: 32, fontWeight: 700, marginBottom: 6 }}>Confirm & Pay</h1>
+          <p style={{ color: "#888", fontFamily: "'DM Sans'", marginBottom: 32 }}>{selected.title} · {nights} nights · {guests} guests</p>
+
+          {/* Steps */}
+          <div style={{ display: "flex", alignItems: "center", gap: 0, marginBottom: 40 }}>
+            {[1, 2, 3].map((s, i) => (
+              <>
+                <div key={s} className="step-dot" style={{ background: step >= s ? "#c8a96e" : "#e8e3d8", color: step >= s ? "#fff" : "#aaa" }}>{step > s ? "✓" : s}</div>
+                {i < 2 && <div style={{ flex: 1, height: 2, background: step > s ? "#c8a96e" : "#e8e3d8" }} />}
+              </>
+            ))}
+          </div>
+
+          {step === 1 && (
+            <div className="fade-up">
+              <h3 style={{ fontWeight: 700, marginBottom: 20, fontFamily: "'DM Sans'" }}>Guest Details</h3>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
+                <div><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>First Name</label><input className="input" placeholder="Thabo" /></div>
+                <div><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>Last Name</label><input className="input" placeholder="Nkosi" /></div>
+              </div>
+              <div style={{ marginBottom: 14 }}><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>Email</label><input className="input" type="email" placeholder="thabo@example.co.za" /></div>
+              <div style={{ marginBottom: 28 }}><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>Phone (South Africa)</label><input className="input" placeholder="+27 82 123 4567" /></div>
+              <button className="btn-primary" onClick={() => setStep(2)}>Continue →</button>
+            </div>
+          )}
+
+          {step === 2 && (
+            <div className="fade-up">
+              <h3 style={{ fontWeight: 700, marginBottom: 20, fontFamily: "'DM Sans'" }}>Payment Method</h3>
+              <div style={{ display: "flex", gap: 10, marginBottom: 24, flexWrap: "wrap" }}>
+                {[["card", "💳 Card"], ["ozow", "⚡ Ozow EFT"], ["payfast", "🇿🇦 PayFast"], ["snapscan", "📱 SnapScan"]].map(([val, label]) => (
+                  <button key={val} className={`chip ${payMethod === val ? "active" : ""}`} onClick={() => setPayMethod(val)}>{label}</button>
+                ))}
+              </div>
+              {payMethod === "card" && (
+                <div>
+                  <div style={{ marginBottom: 14 }}><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>Card Number</label><input className="input" placeholder="4242 4242 4242 4242" value={cardNum} onChange={e => setCardNum(e.target.value)} maxLength={19} /></div>
+                  <div style={{ marginBottom: 14 }}><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>Cardholder Name</label><input className="input" placeholder="T. Nkosi" value={cardName} onChange={e => setCardName(e.target.value)} /></div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 28 }}>
+                    <div><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>Expiry</label><input className="input" placeholder="MM / YY" value={cardExp} onChange={e => setCardExp(e.target.value)} /></div>
+                    <div><label style={{ fontFamily: "'DM Sans'", fontSize: 12, fontWeight: 600, display: "block", marginBottom: 5, textTransform: "uppercase", letterSpacing: 0.5 }}>CVV</label><input className="input" placeholder="•••" value={cardCvv} onChange={e => setCardCvv(e.target.value)} maxLength={4} /></div>
+                  </div>
+                </div>
+              )}
+              {payMethod === "ozow" && <div style={{ background: "#f0ece3", borderRadius: 8, padding: 20, marginBottom: 24, fontFamily: "'DM Sans'", fontSize: 14, color: "#555", lineHeight: 1.7 }}>You'll be redirected to Ozow's secure instant EFT portal to complete payment directly from your South African bank account. No card details needed.</div>}
+              {payMethod === "payfast" && <div style={{ background: "#f0ece3", borderRadius: 8, padding: 20, marginBottom: 24, fontFamily: "'DM Sans'", fontSize: 14, color: "#555", lineHeight: 1.7 }}>PayFast is South Africa's leading payment gateway. You'll be redirected to complete via card, EFT, or Masterpass on PayFast's secure platform.</div>}
+              {payMethod === "snapscan" && <div style={{ background: "#f0ece3", borderRadius: 8, padding: 20, marginBottom: 24, fontFamily: "'DM Sans'", fontSize: 14, color: "#555", lineHeight: 1.7 }}>Open your SnapScan app, scan the QR code on the next screen, and confirm payment. Simple, instant, and secure.</div>}
+              <div style={{ display: "flex", gap: 12 }}>
+                <button className="btn-outline" onClick={() => setStep(1)}>← Back</button>
+                <button className="btn-primary" onClick={() => setStep(3)}>Review Order →</button>
+              </div>
+            </div>
+          )}
+
+          {step === 3 && (
+            <div className="fade-up">
+              <h3 style={{ fontWeight: 700, marginBottom: 20, fontFamily: "'DM Sans'" }}>Review Your Booking</h3>
+              <div style={{ background: "#fff", borderRadius: 8, overflow: "hidden", border: "1px solid #e8e3d8", marginBottom: 24 }}>
+                <img src={selected.image} alt="" style={{ width: "100%", height: 160, objectFit: "cover" }} />
+                <div style={{ padding: 16 }}>
+                  <p className="playfair" style={{ fontWeight: 700, fontSize: 18 }}>{selected.title}</p>
+                  <p style={{ color: "#888", fontSize: 13, fontFamily: "'DM Sans'" }}>📍 {selected.location} · {nights} nights · {guests} guests</p>
+                </div>
+              </div>
+              <div style={{ background: "#f0ece3", borderRadius: 8, padding: 20, marginBottom: 24, fontFamily: "'DM Sans'", fontSize: 14 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8, color: "#666" }}><span>{formatZAR(selected.price)} × {nights} nights</span><span>{formatZAR(selected.price * nights)}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12, color: "#666" }}><span>Service fee</span><span>{formatZAR(serviceFee)}</span></div>
+                <hr className="divider" style={{ margin: "0 0 12px" }} />
+                <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 17 }}><span>Total</span><span className="playfair">{formatZAR(total)}</span></div>
+              </div>
+              <div style={{ background: "#fff8ee", border: "1px solid #c8a96e", borderRadius: 8, padding: 14, marginBottom: 24, fontFamily: "'DM Sans'", fontSize: 13, color: "#7a5a1a" }}>
+                🔒 Your payment is protected by 256-bit SSL encryption. Funds are held securely and only released to the host after check-in.
+              </div>
+              <div style={{ display: "flex", gap: 12 }}>
+                <button className="btn-outline" onClick={() => setStep(2)}>← Back</button>
+                <button className="btn-primary" style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }} onClick={handlePay} disabled={processing}>
+                  {processing ? <><span className="spinner"></span> Processing...</> : `Pay ${formatZAR(total)}`}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* SUCCESS VIEW */}
+      {view === "success" && (
+        <div style={{ maxWidth: 560, margin: "0 auto", padding: "80px 32px", textAlign: "center" }} className="fade-up">
+          <div style={{ fontSize: 72, marginBottom: 24 }}>🎉</div>
+          <h1 className="playfair" style={{ fontSize: 40, fontWeight: 900, marginBottom: 10 }}>Booking Confirmed!</h1>
+          <p style={{ color: "#888", fontFamily: "'DM Sans'", fontSize: 16, lineHeight: 1.7, marginBottom: 8 }}>{selected?.title}</p>
+          <p style={{ color: "#888", fontFamily: "'DM Sans'", fontSize: 14, marginBottom: 32 }}>📍 {selected?.location} · {nights} nights · {guests} guests</p>
+          <div style={{ background: "#f0ece3", borderRadius: 10, padding: 24, marginBottom: 32, textAlign: "left" }}>
+            <p style={{ fontFamily: "'DM Sans'", fontSize: 14, color: "#555", lineHeight: 1.7 }}>✅ Confirmation sent to your email<br />✅ Full payment of <strong>{formatZAR(total)}</strong> processed securely<br />✅ Host has been notified<br />✅ Booking reference: <strong>SSZ-{Math.random().toString(36).substr(2, 8).toUpperCase()}</strong></p>
+          </div>
+          <button className="btn-primary" style={{ marginRight: 12 }} onClick={() => { setView("listings"); setSelected(null); }}>Explore More Properties</button>
+          <button className="btn-outline" onClick={() => setView("home")}>Back to Home</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ListingCard({ l, saved, onSave, onClick }) {
+  return (
+    <div className="card" onClick={onClick} style={{ position: "relative" }}>
+      <div style={{ position: "relative", overflow: "hidden" }}>
+        <img src={l.image} alt={l.title} style={{ width: "100%", height: 220, objectFit: "cover", display: "block", transition: "transform 0.3s" }}
+          onMouseEnter={e => e.target.style.transform = "scale(1.05)"}
+          onMouseLeave={e => e.target.style.transform = "scale(1)"} />
+        <button className="save-btn" onClick={e => { e.stopPropagation(); onSave(); }}>{saved ? "❤️" : "🤍"}</button>
+        <div style={{ position: "absolute", bottom: 10, left: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {l.tags.includes("Featured") && <span style={{ background: "#c8a96e", color: "#fff", fontSize: 10, padding: "3px 8px", borderRadius: 20, fontWeight: 700 }}>★ Featured</span>}
+          <span style={sourceBadgeStyle(l.source)}>{l.source}</span>
+        </div>
+      </div>
+      <div style={{ padding: "16px 18px 20px" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 4 }}>
+          <h3 style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: 16, lineHeight: 1.3, flex: 1, marginRight: 8 }}>{l.title}</h3>
+          <span style={{ fontFamily: "'DM Sans'", fontSize: 13, whiteSpace: "nowrap" }}>⭐ {l.rating}</span>
+        </div>
+        <p style={{ fontFamily: "'DM Sans'", fontSize: 13, color: "#888", marginBottom: 12 }}>📍 {l.location}</p>
+        <div style={{ display: "flex", gap: 10, marginBottom: 14, fontFamily: "'DM Sans'", fontSize: 12, color: "#777" }}>
+          <span>🛏️ {l.beds} beds</span>
+          <span>·</span>
+          <span>🚿 {l.baths} baths</span>
+          <span>·</span>
+          <span>👥 {l.guests} guests</span>
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <div>
+            <span style={{ fontFamily: "'Playfair Display', serif", fontWeight: 700, fontSize: 20 }}>R {l.price.toLocaleString("en-ZA")}</span>
+            <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: "#888" }}> / night</span>
+          </div>
+          <span style={{ fontFamily: "'DM Sans'", fontSize: 12, color: "#aaa" }}>{l.reviews} reviews</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+V
